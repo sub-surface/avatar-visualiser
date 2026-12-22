@@ -1,120 +1,94 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultProject } from '../project-schema.js';
-import { createSeededRandom, SharedAnalyzer } from '../signal.js';
+import { FFT, createRandom, hashString } from '../src/core/dsp.js';
+import { BINS, FFT_SIZE, SignalAnalyzer } from '../src/core/signal.js';
 
-function silence(analyzer) {
-  return new Uint8Array(analyzer.binCount);
-}
+const RATE = 44100;
+const tone = (hz, seconds, level = 0.8) => Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => Math.sin((2 * Math.PI * hz * i) / RATE) * level);
+const clicks = (bpm, seconds) => {
+  const out = new Float32Array(Math.round(seconds * RATE));
+  const step = (60 / bpm) * RATE;
+  for (let at = 0; at < out.length; at += step) {
+    for (let i = 0; i < 4000 && at + i < out.length; i++) out[Math.floor(at) + i] += Math.sin((2 * Math.PI * 55 * i) / RATE) * Math.exp(-i / 900);
+  }
+  return out;
+};
+const run = (pcm, fps, until, options = {}) => {
+  const analyzer = new SignalAnalyzer();
+  const frames = [];
+  for (let f = 0; f <= until * fps; f++) {
+    const time = f / fps;
+    const frame = analyzer.stepBuffer(pcm, pcm, time * RATE, { time, dt: 1 / fps, sampleRate: RATE, ...options });
+    frames.push({ time, env: { ...frame.env }, lfo1: frame.lfo1, beat: frame.beat });
+  }
+  return { analyzer, frames };
+};
 
-describe('SharedAnalyzer', () => {
-  it('uses project BPM for both LFO clocks', () => {
-    const analyzer = new SharedAnalyzer();
-    const params = createDefaultProject();
-    params.bpm = 120;
-    params.lfoRate = 0.25;
-    params.lfoDepth = 1;
-    const bins = silence(analyzer);
-    analyzer.stepBins(bins, bins, {
-      dt: 0.25,
-      time: 0.25,
-      sampleRate: 48000,
-      params,
-    });
-    const frame = analyzer.stepBins(bins, bins, {
-      dt: 0.25,
-      time: 0.5,
-      sampleRate: 48000,
-      params,
-    });
-    expect(frame.lfo1).toBeCloseTo(1, 5);
+describe('fft', () => {
+  it('puts a tone in its own bin', () => {
+    const size = FFT_SIZE;
+    const out = new Float32Array(size / 2);
+    new FFT(size).magnitudes(tone((100 * RATE) / size, 1).subarray(0, size), out);
+    expect(out.indexOf(Math.max(...out))).toBe(100);
   });
+});
 
-  it('keeps time-based smoothing approximately equal across render rates', () => {
-    const run = (fps) => {
-      const analyzer = new SharedAnalyzer();
-      const params = createDefaultProject();
-      params.smoothing = 0.9;
-      const full = new Uint8Array(analyzer.binCount).fill(255);
-      for (let frame = 0; frame < fps; frame++) {
-        analyzer.stepBins(full, full, {
-          dt: 1 / fps,
-          time: frame / fps,
-          sampleRate: 48000,
-          params,
-        });
+describe('signal analyser', () => {
+  it('keeps every value finite and in range, for any input', () => {
+    for (const pcm of [new Float32Array(RATE), tone(60, 1, 4), tone(9000, 1)]) {
+      const { analyzer } = run(pcm, 60, 0.9);
+      const { env, specL, waveL } = analyzer.frame;
+      for (const v of [...Object.values(env), ...specL, ...waveL.map(Math.abs)]) {
+        expect(Number.isFinite(v)).toBe(true);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
       }
-      return analyzer.freqL[100];
-    };
-    expect(run(30)).toBeCloseTo(run(60), 0);
-    expect(run(144)).toBeCloseTo(run(60), 0);
+      expect(specL).toHaveLength(BINS);
+    }
   });
 
-  it('preserves stereo channels', () => {
-    const analyzer = new SharedAnalyzer();
-    const params = createDefaultProject();
-    params.smoothing = 0;
-    const left = new Uint8Array(analyzer.binCount);
-    const right = new Uint8Array(analyzer.binCount);
-    left[20] = 240;
-    right[40] = 220;
-    const frame = analyzer.stepBins(left, right, {
-      dt: 1 / 60,
-      time: 0,
-      sampleRate: 48000,
-      params,
+  it('is silent in silence and hears bass as bass', () => {
+    const quiet = run(new Float32Array(RATE), 60, 0.9).frames.at(-1).env;
+    expect(Math.max(...Object.values(quiet))).toBeLessThan(0.02);
+    const low = run(tone(50, 1), 60, 0.9).frames.at(-1).env;
+    const high = run(tone(9000, 1), 60, 0.9).frames.at(-1).env;
+    expect(low.sub).toBeGreaterThan(0.4);
+    expect(low.high).toBeLessThan(0.1);
+    expect(high.high).toBeGreaterThan(low.high);
+    expect(high.sub).toBeLessThan(0.05);
+  });
+
+  it('moves the same way at 30 and 60 frames a second', () => {
+    const pcm = clicks(120, 4);
+    const slow = run(pcm, 30, 3.5).frames;
+    const fast = run(pcm, 60, 3.5).frames;
+    let worst = 0;
+    let total = 0;
+    slow.forEach((frame, i) => {
+      const gap = Math.abs(frame.env.sub - fast[i * 2].env.sub);
+      worst = Math.max(worst, gap);
+      total += gap;
     });
-    expect(frame.freqL[20]).toBeGreaterThan(frame.freqR[20]);
-    expect(frame.freqR[40]).toBeGreaterThan(frame.freqL[40]);
+    expect(total / slow.length).toBeLessThan(0.05);
+    expect(worst).toBeLessThan(0.3);
   });
 
-  it('maps bands from Hz at different sample rates', () => {
-    const params = createDefaultProject();
-    params.smoothing = 0;
-    const response = (sampleRate) => {
-      const analyzer = new SharedAnalyzer();
-      const bins = new Uint8Array(analyzer.binCount);
-      const index100Hz = Math.round(100 * analyzer.fftSize / sampleRate);
-      bins[index100Hz] = 255;
-      return analyzer.stepBins(bins, bins, {
-        dt: 1 / 60,
-        sampleRate,
-        params,
-      }).env.kick;
-    };
-    expect(response(44100)).toBeGreaterThan(0);
-    expect(response(48000)).toBeGreaterThan(0);
+  it('gives identical results for identical runs', () => {
+    const pcm = clicks(128, 2);
+    expect(run(pcm, 60, 1.5).frames).toEqual(run(pcm, 60, 1.5).frames);
+  });
+
+  it('counts beats from the offset it is given', () => {
+    const { frames } = run(new Float32Array(RATE * 2), 60, 1.5, { bpm: 120, beatOffset: 0.25 });
+    expect(frames[15].beat).toBeCloseTo(0, 5);
+    expect(frames[45].beat).toBeCloseTo(1, 5);
   });
 });
 
-describe('seeded random', () => {
-  it('replays the same sequence for the same seed', () => {
-    const left = createSeededRandom(42);
-    const right = createSeededRandom(42);
-    expect([left(), left(), left()]).toEqual([right(), right(), right()]);
-  });
-});
-
-describe('SignalField theme adaptivity', () => {
-  it('contextually darkens signal line colors for ink contrast in light mode', async () => {
-    const { SignalField } = await import('../vis/field.js');
-    const mockScene = { add: () => {}, remove: () => {} };
-    const field = new SignalField(mockScene);
-    const project = createDefaultProject();
-    project.colorA = '#e8d5b0'; // Light ivory/gold
-    project.colorB = '#b090c8'; // Light mauve
-    project.colorCycle = 0;
-    project.isLight = false;
-
-    field.update({ time: 0, dt: 1 / 60, sampleRate: 44100, freqL: new Uint8Array(1024), freqR: new Uint8Array(1024), env: {}, lfo1: 0 }, project);
-    const darkHsl = { h: 0, s: 0, l: 0 };
-    field.material.uniforms.uColorA.value.getHSL(darkHsl);
-    expect(darkHsl.l).toBeGreaterThan(0.6);
-
-    project.isLight = true;
-    field.update({ time: 0, dt: 1 / 60, sampleRate: 44100, freqL: new Uint8Array(1024), freqR: new Uint8Array(1024), env: {}, lfo1: 0 }, project);
-    const lightHsl = { h: 0, s: 0, l: 0 };
-    field.material.uniforms.uColorA.value.getHSL(lightHsl);
-    expect(lightHsl.l).toBeLessThan(0.48);
-    expect(lightHsl.l).toBeLessThan(darkHsl.l);
+describe('random', () => {
+  it('repeats for the same seed', () => {
+    const a = createRandom(9);
+    const b = createRandom(9);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+    expect(hashString('low orbit')).toBe(hashString('low orbit'));
   });
 });

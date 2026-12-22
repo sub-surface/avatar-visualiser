@@ -1,7 +1,8 @@
 {
   "name": "avatar-visualiser",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
@@ -9,7 +10,8 @@
     "preview:static": "node scripts/serve-dist.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run test && npm run build"
+    "verify": "npm run test && npm run build",
+    "serve": "node scripts/serve-dist.mjs 8080 ."
   },
   "dependencies": {
     "mp4-muxer": "5.1.3",

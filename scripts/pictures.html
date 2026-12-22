@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>picker pictures</title>
+<style>
+  body { margin: 32px; background: #0a0a0b; color: #f3f0ea; font: 13px/1.6 ui-monospace, monospace; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid; padding: 0; cursor: pointer; }
+  #out { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+  #out img { height: 96px; display: block; }
+</style>
+<p>Draws the picture for every object, field, world and scene, and saves them. Choose this project's <b>assets</b> folder.</p>
+<button id="go">choose the assets folder</button> <span id="note"></span>
+<div id="out"></div>
+<script type="importmap">
+  { "imports": { "three": "https://unpkg.com/three@0.169.0/build/three.module.min.js", "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/" } }
+</script>
+<script type="module">
+  import { Stage } from '../src/stage/stage.js';
+  import { Session } from '../src/stage/session.js';
+  import { makeScene, sanitizeProject } from '../src/core/project.js';
+  import { PRESETS, presetScene } from '../src/core/presets.js';
+  import { FIELDS, OBJECTS, WORLDS } from '../src/core/schema.js';
+  import { DEMO, renderDemo } from '../src/audio/demo.js';
+
+  const TIME = 21.6;
+  const slug = (name) => name.replace(/[^a-z0-9]+/g, '-');
+  const names = {
+    objects: OBJECTS.filter((id) => !['none', 'custom'].includes(id)),
+    fields: FIELDS.filter((id) => id !== 'none'),
+    worlds: WORLDS.filter((id) => id !== 'image'),
+    scenes: PRESETS.map((p) => p.name),
+  };
+
+  // Small pictures need fewer, thicker lines and a quiet ground.
+  const quiet = { look: 'clean', motion: 'still', grain: 0, vignette: 0, world: 'void', worldAmount: 0.4, base: '#0b0b0d', ink: '#f0e6d2', peak: '#b090c8' };
+  const skies = {
+    paper: ['#1c1d22', '#3b5bdb', '#efeee9'], clouds: ['#ffffff', '#ff9ed1', '#6fa8dc'], aqua: ['#e9fbff', '#7fd4ff', '#0a4f8a'],
+    dusk: ['#ffc38a', '#ff4f93', '#170a28'], grid: ['#cfe3ff', '#6f8cff', '#0a1030'], phosphor: ['#a8ffcf', '#eafff3', '#03120b'], memory: ['#cfe3ff', '#6f8cff', '#0a1030'], slate: ['#dfe8ff', '#8a9bb8', '#2a3340'], void: ['#f0ead8', '#b090c8', '#17171b'],
+  };
+  const sceneFor = (folder, name) => {
+    if (folder === 'scenes') return presetScene(name);
+    if (folder === 'objects') return makeScene({ ...quiet, object: name, field: 'none', distance: 0.84, objectGlitch: 0, light: 1.25, shot: 'hero' });
+    if (folder === 'fields') return makeScene({ ...quiet, object: 'none', field: name, rows: 26, weight: 5, solid: 1, distance: name === 'sphere' ? 1.15 : 0.84, glow: 0.2 });
+    const [ink, peak, base] = skies[name] ?? ['#e8d5b0', '#b090c8', '#0b0b0d'];
+    return makeScene({ ...quiet, object: 'none', field: 'none', world: name, worldAmount: 1, ink, peak, base });
+  };
+
+  const canvas = document.createElement('canvas');
+  const stage = new Stage(canvas);
+  const session = new Session(stage);
+  const track = { ...DEMO, clips: [] };
+  let sound = null;
+
+  async function draw(folder, name) {
+    sound ??= await renderDemo();
+    const [w, h] = folder === 'scenes' ? [240, 150] : [128, 128];
+    canvas.width = w * 4;
+    canvas.height = h * 4;
+    stage.setSize(w * 4, h * 4);
+    stage.setTrack({ title: 'Loading Screen', artist: 'avatar' }, null);
+    const project = sanitizeProject({ scenes: [sceneFor(folder, name)] });
+    session.reset();
+    for (let f = Math.round((TIME - 5) * 30), end = Math.round(TIME * 30); f <= end; f++) {
+      session.step(project, track, { time: f / 30, dt: 1 / 30, buffer: sound });
+      if (f > end - 14) stage.draw({ frameIndex: f });
+    }
+    let from = canvas;
+    for (const scale of [2, 1]) {
+      const to = Object.assign(document.createElement('canvas'), { width: w * scale, height: h * scale });
+      const g = to.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, 0, 0, to.width, to.height);
+      from = to;
+    }
+    return new Promise((resolve) => from.toBlob(resolve, 'image/jpeg', 0.86));
+  }
+
+  /** Draw everything, handing each picture to `save(folder, file, blob)`. */
+  async function all(save) {
+    for (const [folder, list] of Object.entries(names)) {
+      for (const name of list) {
+        const blob = await draw(folder, name);
+        await save(folder, `${slug(name)}.jpg`, blob);
+        document.getElementById('note').textContent = `${folder}/${name}`;
+        document.getElementById('out').append(Object.assign(new Image(), { src: URL.createObjectURL(blob), title: name }));
+      }
+    }
+    document.getElementById('note').textContent = 'done';
+  }
+
+  document.getElementById('go').onclick = async () => {
+    const assets = await showDirectoryPicker({ mode: 'readwrite' });
+    await all(async (folder, file, blob) => {
+      const handle = await (await assets.getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true });
+      const stream = await handle.createWritable();
+      await stream.write(blob);
+      await stream.close();
+    });
+  };
+  Object.assign(window, { all, draw });
+</script>
