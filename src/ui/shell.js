@@ -75,13 +75,15 @@ export class Shell {
     this.sceneSelect = select('scene in this cut', [], (v, id) => studio.showScene(v, id));
     this.shotSelect = select('shot in this cut', [['', 'scene’s own shot'], ...SHOTS.filter((s) => s !== 'auto').map((s) => [s, s === 'free' ? 'free framing' : s])], (v, id) => this.editClip({ shot: v || null }, id));
     this.enterSelect = select('how this cut begins', TRANSITIONS.map((t) => [t, t === 'cut' ? 'hard cut' : `${t} in`]), (v, id) => this.editClip({ transition: v }, id));
-    this.clipRow = h('div.clip', {}, this.sceneSelect, this.shotSelect, this.enterSelect, button('remove cut', () => this.removeCut()));
+    this.clipRow = h('div.clip', {}, this.sceneSelect, this.shotSelect, this.enterSelect, button('×', () => this.removeCut(), { title: 'remove this cut (backspace)', 'aria-label': 'remove this cut' }));
     this.volume = h('input.volume', { type: 'range', min: 0, max: 1, step: 0.01, value: studio.player.volume, 'aria-label': 'volume', title: 'volume', oninput: (e) => { studio.player.volume = Number(e.target.value); this.volume.style.setProperty('--at', e.target.value); }, style: { '--at': studio.player.volume } });
 
-    this.pace = h('div.options', { role: 'group', 'aria-label': 'direct it for me' }, h('span.hint', {}, 'direct it'), PACES.map(([label, pace]) => button(label, () => studio.direct({ pace }), { title: `cut the whole track for me, ${label}` })));
-    this.clear = h('button.word.cutting', { type: 'button', onclick: () => { const id = studio.scene.id; studio.store.edit((p) => { p.tracks.find((t) => t.id === p.trackId).clips = []; p.sceneId = id; }); } }, 'clear cuts');
+    this.clear = button('clear cuts', () => { const id = studio.scene.id; studio.store.edit((p) => { p.tracks.find((t) => t.id === p.trackId).clips = []; p.sceneId = id; }); this.directing(false); });
+    this.choices = h('div.options.choices', { id: 'direct-choices', role: 'group', 'aria-label': 'direct it for me', hidden: true },
+      PACES.map(([label, pace]) => button(label, () => { studio.direct({ pace }); this.directing(false); }, { title: `cut the whole track for me, ${label}` })), this.clear);
+    this.directButton = h('button.word.cutting', { type: 'button', title: 'cut the track for me', 'aria-controls': 'direct-choices', 'aria-expanded': 'false', onclick: () => this.directing(this.choices.hidden) }, 'direct');
     this.undo = button('undo', () => studio.store.undo());
-    this.transport = h('div.transport', {}, this.play, this.clockText, h('button.word.cutting', { type: 'button', title: 'c', onclick: () => this.cut(studio.time) }, 'cut'), this.pace, this.clear,
+    this.transport = h('div.transport', {}, this.play, this.clockText, h('button.word.cutting', { type: 'button', title: 'c', onclick: () => this.cut(studio.time) }, 'cut'), this.directButton, this.choices,
       h('span.gap'), this.undo, button('shuffle', () => studio.reshuffle(), { title: 'r' }), button('hide', () => this.hide(true), { title: 'h' }), this.volume);
     this.progressText = h('span');
     this.progress = h('div.progress', { role: 'status' }, h('i'), this.progressText, button('cancel', () => studio.cancel()));
@@ -115,6 +117,7 @@ export class Shell {
     studio.addEventListener('progress', (e) => this.showProgress(e.detail));
     for (const name of ['pointermove', 'pointerdown', 'keydown', 'focusin']) window.addEventListener(name, () => this.wake(), { passive: true });
     window.addEventListener('resize', () => this.layout());
+    window.addEventListener('pointerdown', (e) => { if (!this.choices.contains(e.target) && e.target !== this.directButton) this.directing(false); }, true);
     this.panel.addEventListener('pointerdown', () => { this.pressing = true; });
     for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { this.pressing = false; setTimeout(() => this.catchUp()); });
     this.panel.addEventListener('focusout', () => setTimeout(() => this.catchUp()));
@@ -170,6 +173,13 @@ export class Shell {
     this.studio.setAttractOff();
     this.sync();
     if (panel) this.toggle(panel, true);
+  }
+
+  /** The ways of cutting a whole track, tucked behind one word until asked for. */
+  directing(on) {
+    if (!on && this.choices.contains(document.activeElement)) this.directButton.focus();
+    this.choices.hidden = !on;
+    this.directButton.setAttribute('aria-expanded', String(on));
   }
 
   /* ── Panels ──────────────────────────────────────────────────────────── */
@@ -269,7 +279,7 @@ export class Shell {
     const clips = track?.clips ?? [];
     this.clipRow.hidden = mode !== 'track' || !clips.length;
     this.clear.hidden = !clips.length;
-    this.undo.disabled = !studio.store.past.length;
+    this.undo.hidden = !studio.store.past.length;
     const names = project.scenes.map((s) => `${s.id}${s.name}`).join();
     if (names !== this.names) {
       this.names = names;
@@ -291,7 +301,7 @@ export class Shell {
       this.sceneSelect.value = clip.scene;
       this.shotSelect.value = clip.shot ?? '';
       this.enterSelect.value = clip.transition;
-      this.enterSelect.disabled = clip.t === 0;
+      this.enterSelect.hidden = clip.t === 0; // the first cut has nothing to come from
     }
     this.content?.sync?.();
   }

@@ -1,6 +1,7 @@
 /** shortcuts.js: the keyboard, and the page that explains it. */
 import { h, clock, fileName, saveBlob } from './dom.js';
-import { button } from './controls.js';
+import { button, toggle } from './controls.js';
+import { BOOT_CHANGED, bootWanted, setBootWanted } from '../boot/screen.js';
 
 const KEYS = [
   ['space', 'play or pause'],
@@ -17,12 +18,15 @@ const KEYS = [
 ];
 
 export function helpDialog() {
+  const boot = toggle({ label: 'boot sequence', get: bootWanted, set: setBootWanted });
+  window.addEventListener(BOOT_CHANGED, () => boot.sync());
   const dialog = h('dialog', { 'aria-label': 'about', onclick: (event) => { if (event.target === dialog) dialog.close(); } },
     h('div', {},
       h('h2', {}, 'avatar'),
       h('p', {}, 'Give it a track. It listens for the tempo and the sections, then cuts between your scenes on the beat. Change anything while it plays: what you see is what you edit, and what you render.'),
       h('dl', {}, KEYS.map(([key, what]) => [h('dt', {}, key), h('dd', {}, what)])),
       h('p.hint', {}, 'Drag the picture to turn it, scroll to move closer. Drop in artwork, a glb model, or a saved project. Scroll over the waveform to zoom; double-click it to cut. Nothing you open leaves this computer.'),
+      boot,
       button('close', () => dialog.close())));
   return dialog;
 }
@@ -51,6 +55,7 @@ export function installShortcuts(shell) {
       if (studio.job) return;
       if (shell.open) shell.close();
       else if (shell.hidden) shell.hide(false);
+      else shell.directing(false);
       return;
     }
     const command = event.ctrlKey || event.metaKey;

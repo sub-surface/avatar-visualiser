@@ -9,7 +9,7 @@ Live at [avatar.subsurfaces.net](https://avatar.subsurfaces.net). How it works i
 ## Use it
 
 1. **Give it music.** Drop audio anywhere, or press *play the demo*. Several files make a set.
-2. **Direct it.** A first cut is made for you. *calm*, *steady* and *busy* make another; `c` cuts by hand; drag a cut to move it.
+2. **Direct it.** A first cut is made for you. Press *direct* for a *calm*, *steady* or *busy* one instead; `c` cuts by hand; drag a cut to move it.
 3. **Change what you see.** The panels edit the scene under the playhead. There is nothing to select first.
 4. **Render.** The video is the preview, frame for frame.
 
@@ -27,6 +27,10 @@ Live at [avatar.subsurfaces.net](https://avatar.subsurfaces.net). How it works i
 | `ctrl z` | undo; with shift, redo |
 
 Drag the picture to frame it, scroll to move closer, double-click to go back. Scroll over the waveform to zoom, double-click it to cut.
+
+## Start-up
+
+A boot sequence plays first: an intro, a self test that reads your graphics card and times the app's own code, and the old chord. Press a key to start it, click to jump ahead a section, or press `s` to skip. *don't show again* turns it off; the *boot sequence* switch under `?` turns it back on.
 
 ## What a scene is made of
 
@@ -58,4 +62,4 @@ npm run dev
 
 **The live site is this folder, unbuilt.** GitHub Pages serves `main` as it is and the browser finds three.js and mp4-muxer through the import map in `index.html`. So imports need their `.js`, nothing can import CSS or images from a script, and package versions have to match in `package.json` and the import map. The tests check all of that. Merging to `main` publishes.
 
-`Startup.wav` is the original boot chord. It plays when you look around without a track.
+`Startup.wav` is the original boot chord. It plays as the boot ends, or when you look around with the boot skipped or off.

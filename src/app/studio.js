@@ -108,9 +108,11 @@ export class Studio extends EventTarget {
     this.tick = this.tick.bind(this);
   }
 
-  /** The old boot chord, for looking around without a track. */
-  async greet() {
-    this.chime = await this.player.chime('./Startup.wav', 0.25).catch(() => null);
+  /** The old boot chord: as the boot ends, or when looking around without it. Once a visit. */
+  async greet(options) {
+    if (this.greeted) return;
+    this.greeted = true;
+    this.chime = await this.player.chime('./Startup.wav', 0.25, options).catch(() => null);
   }
 
   fresh() {
@@ -227,7 +229,8 @@ export class Studio extends EventTarget {
 
   tick(now) {
     requestAnimationFrame(this.tick);
-    if (this.job) return;
+    // `covered` while the boot sequence is in front: nothing to draw for.
+    if (this.job || this.covered) return;
     const elapsed = (now - this.last) / 1000;
     this.last = now;
     const dt = Math.min(elapsed, 0.1);

@@ -56,7 +56,7 @@ export const SCENE = Object.freeze({
   range: num(0.62, 0.05, 1, 'field', 'frequency range', { more: true, random: [0.4, 0.9] }),
   fieldLift: num(0, -5, 5, 'field', 'height', { more: true }),
 
-  ink: tint('#e8d5b0', 'colour', 'ink'),
+  ink: tint('#8fc6f7', 'colour', 'ink'),
   peak: tint('#b090c8', 'colour', 'peak'),
   base: tint('#0b0b0d', 'colour', 'base'),
   cycle: num(0, 0, 1, 'colour', 'breathe', { random: [0, 0.4] }),

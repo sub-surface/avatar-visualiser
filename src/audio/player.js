@@ -137,7 +137,7 @@ export class Player extends EventTarget {
   }
 
   /** One-shot sound outside the timeline, such as the start-up chord. */
-  async chime(url, volume = 0.5) {
+  async chime(url, volume = 0.5, { sweep = false } = {}) {
     const context = this.ensureContext();
     const response = await fetch(url);
     if (!response.ok) return null;
@@ -146,7 +146,16 @@ export class Player extends EventTarget {
     const gain = context.createGain();
     gain.gain.value = volume;
     node.buffer = buffer;
-    node.connect(gain).connect(context.destination);
+    let head = node;
+    if (sweep) {
+      // Opens up from a muffled thud, as the old start-up did.
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(165, context.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(5000, context.currentTime + 3.5);
+      head = node.connect(filter);
+    }
+    head.connect(gain).connect(context.destination);
     node.start();
     return {
       stop() {

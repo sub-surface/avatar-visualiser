@@ -33,6 +33,7 @@ screen, still or encoder
 src/core/     pure logic, no browser needed: signal, analysis, schema, project, timeline, presets
 src/stage/    three.js: fields, worlds, objects, camera, look, titles
 src/audio/    playing, live input, storage, tags, SoundCloud, the demo track
+src/boot/     the start-up sequence; screen.js decides when it runs, the studio gets ready behind it
 src/export/   encoder settings and the renderer that writes the file
 src/app/      Studio (what the app can do) and Store (the project, undo, saving)
 src/ui/       the interface, which only calls Studio

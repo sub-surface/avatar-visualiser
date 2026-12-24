@@ -14,7 +14,7 @@ const PULSE = [{ src: 'kick', dst: 'displace', amt: 0.16 }, { src: 'hit', dst: '
 export const PRESETS = Object.freeze([
   preset('unknown planet', {
     object: 'none', field: 'sphere', world: 'stars', look: 'clean',
-    ink: '#e8d5b0', peak: '#b090c8', base: '#0b0b12', rows: 84, displace: 1.05, glow: 0.5, motion: 'drift', cameraAmount: 0.5,
+    ink: '#8fc6f7', peak: '#b090c8', base: '#0b0b12', rows: 84, displace: 1.05, glow: 0.5, motion: 'drift', cameraAmount: 0.5,
   }, PULSE),
   preset('system browser', {
     object: 'disc', field: 'none', world: 'memory', look: 'ps2',
@@ -98,6 +98,7 @@ export const starterScenes = () => STARTERS.map(presetScene);
 
 /** ink, peak, base. Every one holds up as lines on its own ground. */
 export const PALETTES = Object.freeze([
+  ['#8fc6f7', '#b090c8', '#0b0b0d'], // sky and lilac, the default
   ['#e8d5b0', '#b090c8', '#0b0b0d'], // dusty cream, lilac
   ['#cfe3ff', '#6f8cff', '#0a1030'], // console blue
   ['#f0ead8', '#ff7a59', '#0a0a0c'], // bone, ember

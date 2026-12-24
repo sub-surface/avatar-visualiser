@@ -8,7 +8,10 @@ import { LOOKS, MOD_SOURCES, OUTPUT, SCENE, SHOTS, SIGNAL, TRANSITIONS } from '.
 import { applyLook, newId, sortClips } from './timeline.js';
 import { clamp } from './dsp.js';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
+/** The opening colours were cream and lilac until version 5 made them blue. */
+const CREAM = '#e8d5b0';
+const LILAC = '#b090c8';
 const MAX_SCENES = 48;
 const MAX_TRACKS = 64;
 const MAX_CLIPS = 2000;
@@ -109,6 +112,10 @@ export function sanitizeProject(raw) {
   let scenes = (Array.isArray(source.scenes) ? source.scenes : []).filter(isObject).slice(0, MAX_SCENES).map(sanitizeScene);
   scenes = scenes.filter((scene) => !seen.has(scene.id) && seen.add(scene.id));
   if (!scenes.length) scenes = [makeScene({ name: 'one' })];
+  // An opening scene saved before then, and never recoloured, follows the default.
+  if (source.schemaVersion < 5) {
+    for (const scene of scenes) if (scene.name === 'unknown planet' && scene.ink === CREAM && scene.peak === LILAC) scene.ink = SCENE.ink.value;
+  }
   const ids = scenes.map((scene) => scene.id);
   const tracks = (Array.isArray(source.tracks) ? source.tracks : []).filter(isObject).slice(0, MAX_TRACKS).map((track) => sanitizeTrack(track, ids));
   return {
@@ -153,7 +160,8 @@ function migrate(source) {
     opacity: n('fieldOpacity', 0.85),
     history: clamp(n('fieldHistory', 1), 0, 1),
     range: n('freqRange', 0.62),
-    ink: source.colorA,
+    // Old saves hold every value, so untouched stock colours look like a choice.
+    ink: String(source.colorA).toLowerCase() === CREAM && String(source.colorB).toLowerCase() === LILAC ? SCENE.ink.value : source.colorA,
     peak: source.colorB,
     cycle: n('colorCycle', 0),
     base: source.isLight ? '#f0efec' : '#0b0b0d',
